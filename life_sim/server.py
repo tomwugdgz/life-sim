@@ -19,6 +19,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import research
 from .batch import run_batch
 from .cities import CityLibrary
 from .engine import (Life, LLMPolicy, ManualPolicy, RulePolicy, create_person)
@@ -163,6 +164,16 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 return self._send(*_json({"error": "未找到该人生"}, 404))
             return self._send(*_json(data))
+        if p == "/api/research/files":
+            return self._send(*_json({"items": research.list_files()}))
+        if p == "/api/research/download":
+            name = one("name")
+            data = research.read_file(name)
+            if data is None:
+                return self._send(*_json({"error": "文件不存在"}, 404))
+            ctype = ("application/json; charset=utf-8" if name.endswith(".json")
+                     else "text/csv; charset=utf-8")
+            return self._send(200, data, ctype)
         if p == "/api/lives":
             return self._send(*_json({"items": STORE.list_lives(
                 int(one("limit", "50")), one("city_code"), one("batch_id"))}))
@@ -247,6 +258,36 @@ class Handler(BaseHTTPRequestHandler):
                               RulePolicy(), STORE, None,
                               float(body.get("chaos") or 1.0))
             return self._send(*_json(stats))
+        if p == "/api/research/batch":
+            n = max(1, min(int(body.get("n") or 50), 500))
+            raw = body.get("product") or {}
+            product = {k: str(raw.get(k) or "") for k in
+                       ("name", "category", "price", "selling_points", "channel")}
+            cities = body.get("cities") or body.get("city_codes") or []
+            if isinstance(cities, str):
+                cities = [x for x in cities.replace("，", ",").replace(" ", ",").split(",") if x]
+            codes = []
+            for c in cities:
+                c = str(c).strip()
+                if not c:
+                    continue
+                if c.isdigit() and len(c) == 6 and LIB.get(c):
+                    codes.append(c)
+                else:
+                    hits = LIB.search(c, limit=1)
+                    if hits:
+                        codes.append(hits[0].code)
+            names = body.get("names") or []
+            if isinstance(names, str):
+                names = [x for x in names.replace("，", ",").replace(" ", ",").split(",") if x]
+            names = [str(x).strip() for x in names if str(x).strip()]
+            seed = body.get("seed")
+            seed = int(seed) if seed not in (None, "") else None
+            res = research.run_batch(LIB, n, product, city_codes=codes, names=names,
+                                     sex=body.get("sex") or None, seed=seed,
+                                     chaos=float(body.get("chaos") or 1.0),
+                                     use_llm=bool(body.get("use_llm", True)))
+            return self._send(*_json(res))
         return self._send(*_json({"error": "未知接口"}, 404))
 
 

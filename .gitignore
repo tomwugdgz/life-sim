@@ -5,3 +5,4 @@ data/_smoke.db
 *.db-journal
 .venv/
 gh_*.json
+reports/research_*

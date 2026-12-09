@@ -80,14 +80,9 @@ def build_role_prompt(person, recent_events: Optional[List[str]] = None,
     return "\n".join(lines)
 
 
-def build_research_prompt(person, product: Dict[str, str],
-                          recent_events: Optional[List[str]] = None) -> str:
-    """生成面向商家投放模拟的调研提示词。
-
-    product: {"name": ..., "category": ..., "price": ..., "selling_points": ..., "channel": ...}
-    """
-    role = build_role_prompt(person, recent_events)
-    qs = [
+def research_questions(product: Dict[str, str]) -> List[str]:
+    """产品调研的 6 个固定问题。价格与渠道会写进问题里。"""
+    return [
         "1. 你是否听说过这类产品？",
         "2. 你对它的第一印象是什么？",
         "3. 售价 %s 时，你的购买意愿是 1-5 分中的几分？为什么？" % (product.get("price") or "未给出"),
@@ -95,6 +90,16 @@ def build_research_prompt(person, product: Dict[str, str],
         "5. 你更可能在哪里购买：%s 还是别处？" % (product.get("channel") or "线上或线下"),
         "6. 你最在意的一个因素是什么？",
     ]
+
+
+def build_research_prompt(person, product: Dict[str, str],
+                          recent_events: Optional[List[str]] = None) -> str:
+    """生成面向商家投放模拟的调研提示词。
+
+    product: {"name": ..., "category": ..., "price": ..., "selling_points": ..., "channel": ...}
+    """
+    role = build_role_prompt(person, recent_events)
+    qs = research_questions(product)
     body = [
         "",
         "【本次任务：产品调研】",

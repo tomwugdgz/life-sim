@@ -96,6 +96,24 @@ canvas{width:100%;height:180px}
 <button id="btnBatch" style="margin-top:10px">运行批量模拟</button>
 <div id="batchOut" class="muted" style="margin-top:8px"></div>
 </div>
+<div class="card">
+<h2>批量调研 · 导出给 AI</h2>
+<label>样本量</label><input id="rN" type="number" value="50" min="1" max="500">
+<label>城市（可填多个，逗号分隔；留空为全国随机）</label><input id="rCity" placeholder="如 北京市,上海市">
+<label>姓名（可填多个，逗号分隔；留空则随机）</label><input id="rNames" placeholder="如 张三,李四">
+<label>性别</label>
+<select id="rSex"><option value="">随机</option><option value="male">男</option><option value="female">女</option></select>
+<label>随机种子</label><input id="rSeed" type="number" placeholder="留空则随机">
+<label>随机性系数</label><input id="rChaos" type="number" value="1" min="0.2" max="3" step="0.1">
+<label>产品名</label><input id="rPName" placeholder="如 社区团购生鲜包">
+<label>品类</label><input id="rPCat" placeholder="如 生鲜">
+<label>售价</label><input id="rPPrice" placeholder="如 39.9">
+<label>投放渠道</label><input id="rPChannel" placeholder="如 社区电梯屏+团长">
+<label>卖点</label><input id="rPPoints" placeholder="如 当日达,产地直采">
+<label class="row" style="margin-top:10px"><input id="rUseLlm" type="checkbox" checked style="width:auto"> 调用大模型生成调研问答</label>
+<button id="btnResearch" class="primary" style="margin-top:10px">生成调研文件</button>
+<div id="rOut" class="muted" style="margin-top:8px"></div>
+</div>
 </section>
 <section>
 <div class="card">
@@ -312,7 +330,43 @@ document.getElementById("btnFast").addEventListener("click",function(){autoRun(2
 document.getElementById("btnExportJson").addEventListener("click",function(){exportLife("json");});
 document.getElementById("btnExportCsv").addEventListener("click",function(){exportLife("csv");});
 document.getElementById("btnPrompt").addEventListener("click",genPrompt);
+function runResearch(){var n=Number(document.getElementById("rN").value||50);
+  var out=document.getElementById("rOut");out.textContent="生成中，模型问答需要一点时间…";
+  var body={n:n,use_llm:document.getElementById("rUseLlm").checked,
+    chaos:Number(document.getElementById("rChaos").value||1),
+    product:{name:document.getElementById("rPName").value,category:document.getElementById("rPCat").value,
+      price:document.getElementById("rPPrice").value,channel:document.getElementById("rPChannel").value,
+      selling_points:document.getElementById("rPPoints").value}};
+  var cities=document.getElementById("rCity").value.trim();if(cities)body.cities=cities;
+  var names=document.getElementById("rNames").value.trim();if(names)body.names=names;
+  var sex=document.getElementById("rSex").value;if(sex)body.sex=sex;
+  var seed=document.getElementById("rSeed").value;if(seed)body.seed=Number(seed);
+  post("/api/research/batch",body).then(function(r){out.innerHTML="";
+    out.appendChild(el("div","ev","已生成 "+r.n+" 人，模型："+(r.model||"未使用")));
+    var a1=el("a","","下载 JSON");a1.href=API+"/api/research/download?name="+encodeURIComponent(r.file_json);a1.target="_blank";
+    var a2=el("a","","下载 CSV");a2.href=API+"/api/research/download?name="+encodeURIComponent(r.file_csv);a2.target="_blank";
+    var row=el("div","row");row.appendChild(a1);row.appendChild(a2);out.appendChild(row);
+    var s=r.stats||{};var t=el("table");
+    [["样本量",s.n],["有模型回答",s.llm_answered],["意愿均值",s.intent_mean===null?"—":s.intent_mean],
+     ["意愿≥4 占比",s.intent_ge4_share===null?"—":(s.intent_ge4_share*100).toFixed(1)+"%"],
+     ["认知分布",JSON.stringify(s.awareness||{})],["首要因素",JSON.stringify(s.top_factor||{})],
+     ["偏好渠道",JSON.stringify(s.preferred_channel||{})],["城市分布",JSON.stringify(s.city_distribution||{})],
+     ["学历分布",JSON.stringify(s.education_distribution||{})],["MBTI 分布",JSON.stringify(s.mbti_distribution||{})]]
+    .forEach(function(x){var tr=el("tr");tr.appendChild(el("td","muted",x[0]));tr.appendChild(el("td","num",String(x[1])));t.appendChild(tr);});
+    out.appendChild(t);
+    if(r.records&&r.records.length){out.appendChild(el("div","muted","前 "+r.records.length+" 人明细"));
+      var t2=el("table");
+      r.records.forEach(function(p){var tr=el("tr");
+        tr.appendChild(el("td","",p.name));tr.appendChild(el("td","muted",p.city.name));
+        tr.appendChild(el("td","muted",p.mbti.type));tr.appendChild(el("td","muted",p.bazi.pillars));
+        tr.appendChild(el("td","muted",p.life.education));
+        tr.appendChild(el("td","num",p.research.intent===null?"—":String(p.research.intent)));
+        tr.appendChild(el("td","muted",p.research.top_factor||"—"));
+        t2.appendChild(tr);});
+      out.appendChild(t2);}
+    out.appendChild(el("div","muted",r.disclaimer));});}
 document.getElementById("btnBatch").addEventListener("click",runBatch);
+document.getElementById("btnResearch").addEventListener("click",runResearch);
 loadHealth();loadCities("");
 </script>
 </body>

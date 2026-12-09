@@ -20,6 +20,59 @@
 - 不预测真实个人。所有人物为算法合成。
 - 不能直接当市场结论对外发布。发布前先看数据质量标记。
 
+## 项目定位与目标
+
+本项目用来凑齐一批结构化的虚拟受众。人群在学历、收入、城市、家庭、性格、运势上保持多样性和随机性，
+可以反复抽样、反复测试，每次都能得到不同的人群组合。
+
+目标用途：
+
+- **品牌认知测试**：让不同背景的虚拟居民回答是否听说过、第一印象、最在意什么。
+- **新品上市预演**：把价格、渠道、卖点写进调研问题，看不同人群的购买意愿和理由。
+- **受众假设压力测试**：调高随机性系数，看结论在极端情况下是否成立。
+- **配合大模型二次分析**：导出的 JSON 和 CSV 保留完整人物档案与问答，可以再交给大模型做归因、聚类、交叉分析。
+
+边界要说清楚：模拟人群提高的是假设生成和压力测试的效率，不能替代真实抽样。
+要提升判断准确率，必须用真实调研数据校准模型参数，再让模拟结果与真实结果对照。
+
+## 独立部署
+
+本项目可以独立部署在一台服务器上，对外提供网页和接口。
+
+```bash
+python scripts/build_cities.py
+python -m life_sim.server --host 0.0.0.0 --port 8765
+```
+
+部署前必须知道：
+
+- 默认只监听 `127.0.0.1`。要对外访问必须显式加 `--host 0.0.0.0`。
+- 没有登录、没有鉴权、没有 HTTPS。公网部署前请在前面加反向代理（Nginx 或 Caddy），自己补登录和 HTTPS。
+- 数据写在 `data/lifebase.db`（SQLite 单文件，单进程）。多人同时玩没问题，但不要横向扩到多进程。
+- 零第三方依赖，不需要安装任何包。
+- 进程没有守护。生产环境请用 systemd、Windows 任务计划或容器保持常驻。
+
+## 让人玩，然后收集数据
+
+玩家在网页上生成并推进一条人生，系统自动落库。
+
+| 数据 | 位置 |
+|---|---|
+| 人物档案（城市、家庭、八字、MBTI） | `lives` 表 |
+| 逐年记录（事件、健康、幸福、收入、存款） | `life_records` 表 |
+| 决策记录（年龄、选项、结果、理由） | `decisions` 表 |
+| 批量统计 | `batches` 表 |
+| 调研文件 | `reports/research_*.json` 与 `.csv` |
+
+取数方式：单人导出 JSON 或 CSV；批量调研导出 JSON 与 CSV；`/api/lives` 与 `/api/stats` 可查历史与统计。
+
+## 隐私与合规（对外开放前必读）
+
+- 人物是算法合成的，不对应真实个人。
+- 玩家自己填的姓名和出生时间会写进数据库。如果对外开放，请不要收集真实个人信息，并在页面上写明数据用途。
+- 当前没有用户同意流程、没有数据删除接口、没有隐私政策文本。正式对外前需要补齐。
+- 调研答案是模型按人物设定生成的，不是真实调查结果。给品牌时必须标明。
+
 ## 典型工作流
 
 ```mermaid
@@ -37,7 +90,7 @@ flowchart LR
 
 ```bash
 python scripts/build_cities.py          # 生成 data/cities.csv（336 城）
-python -m unittest discover -s tests    # 34 项测试
+python -m unittest discover -s tests    # 40 项测试
 python -m life_sim.server --port 8765   # 浏览器打开 http://127.0.0.1:8765/
 ```
 
@@ -96,6 +149,37 @@ python scripts/smoke_api.py                                     # 接口端到�
 | GET | `/api/life/{id}/prompt` | 生成调研或角色提示词 |
 | POST | `/api/batch` | 批量模拟，单次上限 2000 人 |
 | GET | `/api/lives`、`/api/stats` | 历史人生与统计 |
+| POST | `/api/research/batch` | 批量生成居民并导出调研文件 |
+| GET | `/api/research/files` | 已生成的调研文件列表 |
+| GET | `/api/research/download?name=` | 下载调研文件 |
+
+## 批量调研导出
+
+一次生成一批虚拟居民，产出可以直接导入 AI 的调研文件。
+
+| 输入 | 说明 |
+|---|---|
+| 城市 | 可填多个，逗号分隔；留空为全国随机 |
+| 姓名 | 可填多个，按顺序分配；用完的人用随机姓名 |
+| 性别、种子、随机性系数 | 与单人模拟相同 |
+| 产品信息 | 产品名、品类、售价、投放渠道、卖点 |
+| 是否调用大模型 | 勾选后，每人对 6 道调研题给出答案 |
+
+输出两个文件，写入 `reports/`：
+
+- `research_<时间戳>.json`：每人的完整档案、八字、MBTI、人生结局、调研答案、提示词全文。
+- `research_<时间戳>.csv`：每人一行的汇总，方便导入表格或 BI 工具。
+
+未配置大模型时，`research.llm` 为 false，答案留空，文件里写明原因，不生成假数据。
+
+命令行：
+
+```bash
+python -m life_sim.research --n 50 --cities 北京市,上海市 --names 张三,李四 \
+  --product 社区团购生鲜包 --price 39.9 --channel 社区电梯屏+团长
+```
+
+调研答案是模型按人物设定生成的，不是真实人群的调查结果。对外使用前请标明这一点。
 
 ## 数据口径
 
@@ -143,7 +227,7 @@ python scripts/smoke_api.py                                     # 接口端到�
 
 ## 验证
 
-- **单元测试**：34 项，覆盖八字、死亡校准、考试录取、三年选择、随机性、收入非单调、学历标签。
+- **单元测试**：40 项，覆盖八字、死亡校准、考试录取、三年选择、随机性、收入非单调、学历标签、批量调研导出。
 - **八字外部核验**：2000-01-01 12:00 排盘为 己卯 丙子 戊午 戊午，与万年历一致。2024 年立春 2 月 4 日 16:27，与新华社报道误差小于 20 分钟。
 - **录取率群体核验**（4 城 × 250 人）：中考实际录取率与城市比例偏差 0.4–2.0 个百分点。高考偏差在 ±7.3 个百分点内，四城平均 +0.9 个百分点，无系统偏差。
 - **接口冒烟**：单人生成、逐年推进、汇总、导出、提示词、批量、手动模式全流程通过。
@@ -189,11 +273,11 @@ set LLM_MODEL=gpt-4o-mini
 
 ```
 life_sim/   bazi.py mbti.py persona.py cities.py events.py choices.py exams.py
-            fortune.py macro.py engine.py batch.py store.py server.py cli.py
+            fortune.py macro.py engine.py batch.py research.py store.py server.py cli.py
 data/       raw/（原始核验数据，每行带来源 URL） cities.csv（主表） lifebase.db（运行后生成）
 scripts/    build_cities.py demo_run.py verify_population.py smoke_api.py
 web/        index.html（单页前端）
-tests/      test_bazi.py test_engine.py test_features.py
+tests/      test_bazi.py test_engine.py test_features.py test_research.py
 reports/    演示报告
 ```
 
