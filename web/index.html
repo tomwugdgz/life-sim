@@ -45,6 +45,20 @@ td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
 .opt span{color:var(--sub);font-size:12px}
 canvas{width:100%;height:180px}
 .muted{color:var(--sub);font-size:12px}
+#ending{position:fixed;inset:0;background:rgba(12,14,18,.86);display:none;align-items:center;justify-content:center;z-index:20;padding:20px;overflow:auto}
+#ending .ebox{background:#fbfaf7;border-radius:12px;padding:26px 28px;width:min(860px,94vw);max-height:92vh;overflow:auto}
+#ending h2{font-size:22px;margin:0 0 4px;letter-spacing:.5px}
+#ending .esub{color:var(--sub);font-size:13px}
+#ending .eepi{font-size:19px;line-height:1.7;margin:18px 0;padding:14px 16px;border-left:3px solid var(--accent);background:#fff;border-radius:0 8px 8px 0}
+#ending .ecards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+#ending .ecard{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+#ending .ecard .k{font-size:12px;color:var(--sub)}
+#ending .ecard .v{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+#ending .emile{border-left:2px solid #d7dbe0;padding-left:12px;margin:12px 0}
+#ending .emile .m{font-size:13px;margin:3px 0}
+#ending .emile .tag{display:inline-block;min-width:36px;margin-right:6px;color:var(--accent);font-size:12px}
+#ending .eclose{margin-top:14px;font-size:14px}
+#ending canvas{width:100%;height:200px;background:#fff;border:1px solid var(--line);border-radius:8px}
 .num{font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -129,6 +143,7 @@ canvas{width:100%;height:180px}
 <h2>人生报告</h2>
 <div id="report"></div>
 <div class="row" style="margin-top:10px">
+<button id="btnEnding">人生终结画面</button>
 <button id="btnExportJson">导出 JSON</button>
 <button id="btnExportCsv">导出 CSV</button>
 <button id="btnPrompt">生成 Agent 提示词</button>
@@ -162,6 +177,24 @@ canvas{width:100%;height:180px}
 </div>
 </section>
 </main>
+<div id="ending"><div class="ebox">
+<h2 id="eTitle"></h2>
+<div class="esub" id="eSub"></div>
+<div class="eepi" id="eEpi"></div>
+<div class="ecards" id="eCards"></div>
+<canvas id="eChart" width="860" height="200"></canvas>
+<div class="muted">健康（蓝）/ 幸福（绿）/ 年收入（橙）</div>
+<div class="emile" id="eMiles"></div>
+<div class="eclose" id="eClosing"></div>
+<div class="row" style="margin-top:14px">
+<input id="eMail" type="email" placeholder="收件邮箱（可留空，在邮件客户端里填）" style="flex:1;min-width:220px">
+<button class="primary" id="btnMail">发到我的邮箱</button>
+<button id="btnCopyLife">复制全文</button>
+<button id="btnDownTxt">下载 txt</button>
+<button id="btnCloseEnding">关闭</button>
+</div>
+<div class="muted" id="eNote" style="margin-top:8px"></div>
+</div></div>
 <div id="modal"><div class="box">
 <h2 id="mTitle" style="margin:0 0 6px;font-size:15px"></h2>
 <div id="mContext" class="muted"></div>
@@ -282,6 +315,8 @@ function renderReport(s){var box=document.getElementById("report");box.innerHTML
     ["城市预期寿命",s.city_life_exp+" 岁"],["MBTI",s.mbti.type]];
   rows.forEach(function(x){var tr=el("tr");tr.appendChild(el("td","muted",x[0]));tr.appendChild(el("td","num",x[1]));t.appendChild(tr);});
   box.appendChild(t);
+  if(s.focus&&s.focus.log&&s.focus.log.length){box.appendChild(el("div","muted","十年重心"));
+    box.appendChild(el("div","ev",s.focus.log.map(function(f){return f.age+" 岁："+f.label;}).join(" → ")));}
   if(s.decisions&&s.decisions.length){box.appendChild(el("div","muted","关键决策"));
     s.decisions.forEach(function(d){box.appendChild(el("div","ev",d.age+" 岁："+d.text+(d.reason?"（"+d.reason+"）":"")));});}
   if(s.exams&&s.exams.length){box.appendChild(el("div","muted","考试记录（按城市录取比例划线）"));
@@ -294,7 +329,43 @@ function renderReport(s){var box=document.getElementById("report");box.innerHTML
     if(c.avg_income_growth_by_label){box.appendChild(el("div","ev","各运势年份的平均收入涨幅："+JSON.stringify(c.avg_income_growth_by_label)));}
     box.appendChild(el("div","muted",fc.note));}
   box.appendChild(el("div","muted",s.disclaimer));
-  document.getElementById("reportCard").style.display="block";}
+  document.getElementById("reportCard").style.display="block";
+  showEnding(s);}
+function showEnding(s){var e=s&&s.ending;if(!e)return;
+  document.getElementById("eTitle").textContent=e.title;
+  document.getElementById("eSub").textContent=e.subtitle;
+  document.getElementById("eEpi").textContent=e.epitaph;
+  var c=document.getElementById("eCards");c.innerHTML="";
+  e.cards.forEach(function(x){var d=el("div","ecard");d.appendChild(el("div","k",x.label));d.appendChild(el("div","v",x.value));c.appendChild(d);});
+  var m=document.getElementById("eMiles");m.innerHTML="";
+  e.milestones.forEach(function(x){var d=el("div","m");d.appendChild(el("span","tag",x.tag));d.appendChild(el("span",null,x.age+" 岁 · "+x.text));m.appendChild(d);});
+  document.getElementById("eClosing").textContent=e.closing;
+  document.getElementById("eNote").textContent=e.note;
+  drawEndingChart();
+  document.getElementById("ending").style.display="flex";}
+function drawEndingChart(){var c=document.getElementById("eChart");var ctx=c.getContext("2d");var w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
+  if(!life||!life.records.length)return;var recs=life.records;var maxAge=recs[recs.length-1].age||1;
+  [{k:"health",c:"#2f6fde",max:100},{k:"happiness",c:"#1a7f37",max:100},{k:"income",c:"#b45309",max:0}].forEach(function(s){
+    var vals=recs.map(function(r){return r.state[s.k]||0;});var mx=s.max||Math.max.apply(null,vals)||1;
+    ctx.beginPath();ctx.strokeStyle=s.c;ctx.lineWidth=2;
+    vals.forEach(function(v,i){var x=12+(w-24)*(recs[i].age/maxAge);var y=h-14-(h-28)*(v/mx);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
+    ctx.stroke();});
+  ctx.fillStyle="#5b6470";ctx.font="12px sans-serif";ctx.fillText("0 岁",10,h-3);ctx.fillText(maxAge+" 岁",w-52,h-3);}
+function closeEnding(){document.getElementById("ending").style.display="none";}
+function fetchEndingText(){return fetch(API+"/api/life/"+life.id+"/ending.txt").then(function(r){if(!r.ok)throw new Error("无法生成回顾文本");return r.text();});}
+function mailLife(){if(!life||!life.summary)return;var note=document.getElementById("eNote");
+  fetchEndingText().then(function(t){var to=document.getElementById("eMail").value.trim();
+    var subj="我模拟的一生："+life.summary.name+"（享年 "+life.summary.death_age+" 岁）";
+    location.href="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(subj)+"&body="+encodeURIComponent(t);
+    note.textContent="已唤起你的邮件客户端，主题和正文已填好。若没有反应，请点“复制全文”后手动粘贴。";})
+  .catch(function(err){note.textContent="生成失败："+err.message;});}
+function copyLife(){var note=document.getElementById("eNote");fetchEndingText().then(function(t){
+  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t);
+  var ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta);})
+  .then(function(){note.textContent="全文已复制到剪贴板。";})
+  .catch(function(err){note.textContent="复制失败："+err.message;});}
+function downLifeTxt(){fetchEndingText().then(function(t){var b=new Blob([t],{type:"text/plain;charset=utf-8"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="life_"+life.id+".txt";document.body.appendChild(a);a.click();document.body.removeChild(a);});}
 function exportLife(fmt){if(!life)return;window.open(API+"/api/life/"+life.id+"/export?format="+fmt,"_blank");}
 function genPrompt(){if(!life)return;var q="?name="+encodeURIComponent(document.getElementById("pName").value)+
   "&price="+encodeURIComponent(document.getElementById("pPrice").value)+
@@ -328,6 +399,11 @@ document.getElementById("btnPlay").addEventListener("click",function(){playing=!
   if(playing){timer=setInterval(function(){if(!playing||!life)return;stepLife();},900);}else{clearInterval(timer);}});
 document.getElementById("btnFast").addEventListener("click",function(){autoRun(200);});
 document.getElementById("btnExportJson").addEventListener("click",function(){exportLife("json");});
+document.getElementById("btnEnding").addEventListener("click",function(){if(life&&life.summary)showEnding(life.summary);});
+document.getElementById("btnMail").addEventListener("click",mailLife);
+document.getElementById("btnCopyLife").addEventListener("click",copyLife);
+document.getElementById("btnDownTxt").addEventListener("click",downLifeTxt);
+document.getElementById("btnCloseEnding").addEventListener("click",closeEnding);
 document.getElementById("btnExportCsv").addEventListener("click",function(){exportLife("csv");});
 document.getElementById("btnPrompt").addEventListener("click",genPrompt);
 function runResearch(){var n=Number(document.getElementById("rN").value||50);

@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import research
 from .batch import run_batch
+from .ending import ending_text
 from .cities import CityLibrary
 from .engine import (Life, LLMPolicy, ManualPolicy, RulePolicy, create_person)
 from .persona import build_research_prompt, build_role_prompt, persona_dict
@@ -158,6 +159,15 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 text = build_role_prompt(life.person, recent)
             return self._send(*_json({"prompt": text}))
+        if p.startswith("/api/life/") and p.endswith("/ending.txt"):
+            life_id = p.split("/")[3]
+            data = STORE.get_life(life_id)
+            if not data:
+                return self._send(*_json({"error": "未找到该人生"}, 404))
+            text = ending_text(data)
+            if not text:
+                return self._send(*_json({"error": "一生尚未结束"}, 404))
+            return self._send(200, text.encode("utf-8"), "text/plain; charset=utf-8")
         if p.startswith("/api/life/"):
             life_id = p.rsplit("/", 1)[-1]
             data = STORE.get_life(life_id)

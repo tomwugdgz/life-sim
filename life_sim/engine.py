@@ -22,7 +22,8 @@ from typing import Dict, List, Optional, Tuple
 
 from . import bazi as bazi_mod
 from .cities import CityLibrary, City
-from .choices import build_decisions_v2, build_triennial
+from .choices import build_decisions_v2, build_focuses, build_triennial
+from .ending import build_ending
 from .events import HELP_HINT, Decision, Option, build_events
 from .exams import (calibrated_threshold, city_edu_index, college_line_rate,
                      college_rate, run_exam, senior_rate, threshold, undergrad_rate)
@@ -464,6 +465,10 @@ class Life:
         self.decisions = build_decisions_v2()
         self.events = build_events()
         self.triennial = build_triennial()
+        self.focuses = build_focuses()
+        self.focus: Optional[dict] = None
+        self.focus_log: List[dict] = []
+        self._focus_opts: Dict[str, dict] = {}
         self.exam_records: List[dict] = []
         self.fortune_curve: List[dict] = []
         self._fortune = 0.0
@@ -602,6 +607,8 @@ class Life:
                 self._ask("career")
             elif p.age >= 55 and p.job is not None and "retire" not in p.decided:
                 self._ask("retire")
+            elif p.age >= 20 + 10 * len(self.focus_log) and p.age <= 80:
+                self._ask_focus()
             elif p.age % 3 == 0 and 9 <= p.age <= 60:
                 self._ask_triennial()
 
@@ -673,6 +680,17 @@ class Life:
         self._triennial_opts = {o["key"]: o for o in picks}
         self._set_pending(Decision("triennial", self.person.age, "这三年把精力放在哪",
                                    "三年一个节点，你可以主动调整方向。", opts))
+
+    def _ask_focus(self) -> None:
+        """十年重心：20 岁起每十年问一次，重心每年影响收入、健康、幸福与储蓄。"""
+        if self.pending is not None:
+            return
+        self._focus_opts = {f["key"]: f for f in self.focuses}
+        opts = [Option(f["key"], f["label"], f["desc"], f["affinity"], f["bias"])
+                for f in self.focuses]
+        self._set_pending(Decision(
+            "focus", self.person.age, "未来十年，你把重心放在哪",
+            "重心决定这十年的取舍：收入、健康、幸福和储蓄会按重心每年调整。", opts))
 
     # ---------------------------------------------------------- 决策结算
     def _apply_decision(self, key: str, option_key: str, reason: str = "") -> None:
@@ -929,6 +947,14 @@ class Life:
                 text = "你改为半退休，做点兼职。"
             else:
                 text = "你决定继续工作。"
+        elif key == "focus":
+            f = self._focus_opts.get(option_key)
+            if f is not None:
+                self.focus = f
+                self.focus_log.append({"age": p.age, "key": f["key"], "label": f["label"]})
+                text = "你把未来十年的重心放在%s上。" % f["label"]
+            else:
+                text = "你没有调整重心。"
         elif key == "triennial":
             opt = self._triennial_opts.get(option_key)
             if opt is not None:
@@ -1040,6 +1066,8 @@ class Life:
                   + (8 if p.partner else 0) + 3 * p.children_count()
                   - (8 if (p.job is None and not p.retired and not p.in_school and p.age >= 18) else 0))
         p.happiness = _clamp(p.happiness + (target - p.happiness) * 0.3)
+        if self.focus is not None and p.age >= 20:
+            self.focus["yearly"](p, rng)
         return evs
 
     # ---------------------------------------------------------- 推进
@@ -1170,6 +1198,9 @@ class Life:
             "bazi": p.chart.to_dict(),
             "mbti": p.mbti.to_dict(),
             "decisions": self.decision_log,
+            "focus": {"current": self.focus["label"] if self.focus else "",
+                      "log": self.focus_log},
+            "ending": build_ending(self),
             "data_quality": quality,
             "chaos": self.chaos,
             "exams": self.exam_records,

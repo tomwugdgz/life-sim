@@ -90,7 +90,7 @@ flowchart LR
 
 ```bash
 python scripts/build_cities.py          # 生成 data/cities.csv（336 城）
-python -m unittest discover -s tests    # 40 项测试
+python -m unittest discover -s tests    # 48 项测试
 python -m life_sim.server --port 8765   # 浏览器打开 http://127.0.0.1:8765/
 ```
 
@@ -108,6 +108,7 @@ python scripts/demo_run.py --city 北京 --seed 42 --chaos 1.5   # 单条人生�
 python scripts/demo_run.py --batch 500 --seed 1                 # 群体统计
 python scripts/verify_population.py 250                         # 录取率与运势群体核验
 python scripts/smoke_api.py                                     # 接口端到端冒烟（需先启动服务）
+python scripts/smoke_ending.py                                  # 终结画面与邮件正文冒烟（需先启动服务）
 ```
 
 ## 输入参数
@@ -122,6 +123,28 @@ python scripts/smoke_api.py                                     # 接口端到�
 | 随机性系数 `chaos` | 0.2–3.0。影响收入噪声、事件数量、稀有事件权重、考试噪声 |
 | 决策模式 | `auto` 规则型人格（默认）、`manual` 手动选择、`llm` 接入大模型 |
 
+## 玩法：阶段决策、十年重心与三年选择
+
+手动模式下，玩家在三类节点做选择。所有选项文案与数值均为本项目原创。
+
+| 节点 | 触发 | 选项数 | 作用 |
+|---|---|---|---|
+| 阶段决策 | 15 / 18 / 22 / 27 / 30 / 35 / 42 / 55 岁前后 | 3–5 | 升学、毕业去向、婚姻、迁居、置业、事业、退休 |
+| 十年重心 | 20 岁起每十年一次 | 7 | 决定这十年的取舍，每年调整收入、健康、幸福、储蓄 |
+| 三年选择 | 9–60 岁每三年一次 | 随机抽 3 项 + 维持现状 | 短期调整：进修、换工作、副业、投资、攒钱、健康、家人、人脉、搬家、休息、创业、技能、旅行、考证、宠物、公益、爱好、晋升、放慢、照顾父母 |
+
+十年重心的取舍：
+
+| 重心 | 每年效果 |
+|---|---|
+| 事业优先 | 收入 +1.5%，健康 -0.4，幸福 -0.2 |
+| 家庭优先 | 收入 -0.5%，幸福 +0.6 |
+| 身体优先 | 收入 -0.3%，健康 +0.8，储蓄 -2% 收入 |
+| 攒钱优先 | 储蓄 +5% 收入，幸福 -0.3 |
+| 自我提升 | 智力 +0.4，毅力 +0.3，收入 +0.6% |
+| 体验优先 | 幸福 +0.5，储蓄 -3% 收入 |
+| 平衡生活 | 健康 +0.3，幸福 +0.3 |
+
 ## 输出资产
 
 | 资产 | 内容 |
@@ -133,7 +156,8 @@ python scripts/smoke_api.py                                     # 接口端到�
 | 运势曲线 | 流年、大运、运势分与标签（顺 / 偏顺 / 平 / 偏逆 / 逆），以及与收入、健康、幸福变化的相关系数 |
 | 群体统计 | 寿命分位、学历分布、已婚率、平均子女、收入分位、MBTI 分布、城市分布 |
 | 调研提示词 | 角色设定 + 6 个调研问题 + 一行 JSON 汇总（认知、意愿 1–5、首要因素、偏好渠道） |
-| 导出 | JSON（含全部字段）与 CSV（逐年一行） |
+| 人生终结画面 | 姓名与生卒、墓志铭、7 张数字卡、人生曲线、关键节点、回味语；敏感事件不进入画面 |
+| 导出 | JSON（含全部字段）与 CSV（逐年一行）；终结画面另有纯文本版 `/api/life/{id}/ending.txt` |
 
 ## 接口
 
@@ -147,6 +171,7 @@ python scripts/smoke_api.py                                     # 接口端到�
 | GET | `/api/life/{id}` | 读取已存人生 |
 | GET | `/api/life/{id}/export?format=csv\|json` | 导出 |
 | GET | `/api/life/{id}/prompt` | 生成调研或角色提示词 |
+| GET | `/api/life/{id}/ending.txt` | 人生终结画面的纯文本版（邮件正文，上限 1800 字） |
 | POST | `/api/batch` | 批量模拟，单次上限 2000 人 |
 | GET | `/api/lives`、`/api/stats` | 历史人生与统计 |
 | POST | `/api/research/batch` | 批量生成居民并导出调研文件 |
@@ -227,7 +252,8 @@ python -m life_sim.research --n 50 --cities 北京市,上海市 --names 张三,�
 
 ## 验证
 
-- **单元测试**：40 项，覆盖八字、死亡校准、考试录取、三年选择、随机性、收入非单调、学历标签、批量调研导出。
+- **单元测试**：48 项，覆盖八字、死亡校准、考试录取、三年选择、十年重心、随机性、收入非单调、学历标签、批量调研导出、终结画面。
+- **终结画面实测**：手动模式跑完一生，终结画面渲染正常；`ending.txt` 返回 200，正文 591 字，邮件链接拼接后 3824 字符。
 - **八字外部核验**：2000-01-01 12:00 排盘为 己卯 丙子 戊午 戊午，与万年历一致。2024 年立春 2 月 4 日 16:27，与新华社报道误差小于 20 分钟。
 - **录取率群体核验**（4 城 × 250 人）：中考实际录取率与城市比例偏差 0.4–2.0 个百分点。高考偏差在 ±7.3 个百分点内，四城平均 +0.9 个百分点，无系统偏差。
 - **接口冒烟**：单人生成、逐年推进、汇总、导出、提示词、批量、手动模式全流程通过。
@@ -266,6 +292,7 @@ set LLM_MODEL=gpt-4o-mini
 ## 与 1in8b.life 的关系
 
 本项目**不是** 1in8b.life 的复刻或衍生作品，没有使用其任何代码、素材或文案。
+2026-12 收到的 `life-options.html` 是从该产品前端提取的选项清单（含其文案与键名），本项目**没有**使用其中任何一条文案或键名，只借鉴了「年度重心带取舍、决策主题更多」这一机制，选项与数值全部自行编写。
 1in8b.life 是闭源商业产品。本项目只借鉴了「随机出生 + 真实统计驱动人生」这一公共想法，
 并做了方向性改动：出生地与家庭由使用者自选，人物带 MBTI 与八字设定，产出面向调研的数据资产。
 
@@ -273,11 +300,11 @@ set LLM_MODEL=gpt-4o-mini
 
 ```
 life_sim/   bazi.py mbti.py persona.py cities.py events.py choices.py exams.py
-            fortune.py macro.py engine.py batch.py research.py store.py server.py cli.py
+            fortune.py macro.py engine.py ending.py batch.py research.py store.py server.py cli.py
 data/       raw/（原始核验数据，每行带来源 URL） cities.csv（主表） lifebase.db（运行后生成）
-scripts/    build_cities.py demo_run.py verify_population.py smoke_api.py
+scripts/    build_cities.py demo_run.py verify_population.py smoke_api.py smoke_ending.py
 web/        index.html（单页前端）
-tests/      test_bazi.py test_engine.py test_features.py test_research.py
+tests/      test_bazi.py test_engine.py test_features.py test_research.py test_ending.py
 reports/    演示报告
 ```
 
