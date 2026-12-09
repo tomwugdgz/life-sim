@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人生模拟 · 城市人群建模</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e6ea;--text:#1f2328;--sub:#5b6470;--accent:#2f6fde;--warn:#b45309;--ok:#1a7f37}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.6}
+header{padding:14px 20px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0}
+header .sub{color:var(--sub);font-size:12px}
+#banner{margin:10px 20px;padding:8px 12px;border-radius:6px;background:#fff8e6;border:1px solid #f0dca8;color:var(--warn);font-size:12px;display:none}
+main{display:grid;grid-template-columns:300px 1fr 340px;gap:14px;padding:0 20px 24px}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 10px}
+label{display:block;font-size:12px;color:var(--sub);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:13px;font-family:inherit;background:#fff}
+button{padding:6px 12px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;font-size:13px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{background:#eef2f7;border-radius:999px;padding:2px 9px;font-size:12px;color:var(--sub)}
+.timeline{max-height:60vh;overflow:auto}
+.yr{border-left:3px solid var(--line);padding:6px 10px;margin-bottom:8px;background:#fbfcfd;border-radius:0 6px 6px 0}
+.yr .age{font-weight:600;font-size:12px;color:var(--sub)}
+.yr .ev{margin:2px 0}
+.yr .ev.sens{color:#8a4b00}
+.yr .help{font-size:12px;color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
+.bar{height:8px;background:#eef2f7;border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.q-assumption{color:var(--warn);font-weight:600}
+.q-national{color:#7a6a00}
+.q-city,.q-province{color:var(--ok)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10}
+#modal .box{background:#fff;border-radius:10px;padding:18px;width:min(520px,92vw)}
+.opt{display:block;width:100%;text-align:left;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+.opt:hover{border-color:var(--accent)}
+.opt b{display:block}
+.opt span{color:var(--sub);font-size:12px}
+canvas{width:100%;height:180px}
+.muted{color:var(--sub);font-size:12px}
+.num{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header>
+<h1>人生模拟 · 城市人群建模</h1>
+<span class="sub">独立实现 · 合成人物 · 统计口径全部标注来源与质量</span>
+</header>
+<div id="banner"></div>
+<main>
+<section>
+<div class="card">
+<h2>出生设置</h2>
+<label>城市（可搜索）</label>
+<input id="cityQ" placeholder="输入城市名或代码">
+<select id="citySel" size="6" style="margin-top:6px"></select>
+<div class="muted" id="cityInfo"></div>
+<label>性别</label>
+<select id="sex"><option value="">随机</option><option value="male">男</option><option value="female">女</option></select>
+<label>出生时间（决定八字四柱）</label>
+<input id="birth" type="datetime-local">
+<label>姓名（留空则随机）</label>
+<input id="name" placeholder="随机">
+<label>家庭收入分位：<span id="pctVal">50</span></label>
+<input id="incomePct" type="range" min="1" max="99" value="50">
+<label>城乡</label>
+<select id="urban"><option value="1">城镇</option><option value="0">农村</option></select>
+<label>父母最高学历</label>
+<select id="parentEdu"><option value="1">小学</option><option value="2" selected>初中</option><option value="3">高中</option><option value="4">本科</option></select>
+<label>兄弟姐妹数</label>
+<input id="siblings" type="number" min="0" max="5" value="1">
+<label>决策模式</label>
+<select id="mode"><option value="manual">手动选择</option><option value="auto" selected>自动（规则型人格）</option><option value="llm">自动（接入 LLM）</option></select>
+<label>随机种子（可复现）</label>
+<input id="seed" type="number" placeholder="留空则随机">
+<label>随机性系数（1 为标准，越大起伏越剧烈）</label>
+<input id="chaos" type="number" value="1" min="0.2" max="3" step="0.1">
+<div class="row" style="margin-top:12px">
+<button class="primary" id="btnStart">出生</button>
+<button id="btnReset">重置</button>
+</div>
+</div>
+<div class="card">
+<h2>批量模拟</h2>
+<label>样本量</label><input id="batchN" type="number" value="200" min="1" max="2000">
+<label>城市（留空为全国随机）</label><input id="batchCity" placeholder="如 110000 或 北京市">
+<label>随机种子</label><input id="batchSeed" type="number" placeholder="留空则随机">
+<label>随机性系数</label><input id="batchChaos" type="number" value="1" min="0.2" max="3" step="0.1">
+<button id="btnBatch" style="margin-top:10px">运行批量模拟</button>
+<div id="batchOut" class="muted" style="margin-top:8px"></div>
+</div>
+</section>
+<section>
+<div class="card">
+<div class="row">
+<button id="btnStep" disabled>下一年</button>
+<button id="btnPlay" disabled>播放</button>
+<button id="btnFast" disabled>快进到结束</button>
+<span class="muted" id="status">尚未出生</span>
+</div>
+<div class="timeline" id="timeline" style="margin-top:10px"></div>
+</div>
+<div class="card" id="reportCard" style="display:none">
+<h2>人生报告</h2>
+<div id="report"></div>
+<div class="row" style="margin-top:10px">
+<button id="btnExportJson">导出 JSON</button>
+<button id="btnExportCsv">导出 CSV</button>
+<button id="btnPrompt">生成 Agent 提示词</button>
+</div>
+<label style="margin-top:12px">产品调研（可选，填产品名后生成调研提示词）</label>
+<div class="row">
+<input id="pName" placeholder="产品名" style="flex:1">
+<input id="pPrice" placeholder="售价" style="flex:1">
+</div>
+<div class="row" style="margin-top:6px">
+<input id="pCat" placeholder="品类" style="flex:1">
+<input id="pChannel" placeholder="投放渠道" style="flex:1">
+</div>
+<input id="pPoints" placeholder="卖点" style="margin-top:6px">
+<textarea id="promptOut" rows="10" style="margin-top:10px;display:none"></textarea>
+</div>
+</section>
+<section>
+<div class="card">
+<h2>人物档案</h2>
+<div id="persona" class="muted">出生后显示</div>
+</div>
+<div class="card">
+<h2>状态曲线</h2>
+<canvas id="chart" width="640" height="180"></canvas>
+<div class="muted">健康 / 幸福 / 年收入 / 储蓄 / 运势（粉线，-1 到 1）</div>
+</div>
+<div class="card">
+<h2>数据质量</h2>
+<div id="quality" class="muted">出生后显示各指标来源</div>
+</div>
+</section>
+</main>
+<div id="modal"><div class="box">
+<h2 id="mTitle" style="margin:0 0 6px;font-size:15px"></h2>
+<div id="mContext" class="muted"></div>
+<div id="mOptions"></div>
+</div></div>
+<script>
+var API = "";
+var life = null, playing = false, timer = null;
+function el(tag, cls, text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;}
+function money(v){if(v===null||v===undefined)return "-";v=Number(v);if(Math.abs(v)>=10000)return (v/10000).toFixed(1)+" 万元";return Math.round(v)+" 元";}
+function api(path, opt){return fetch(API+path, opt).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.statusText);return j;});});}
+function post(path, body){return api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});}
+function loadHealth(){api("/api/health").then(function(h){var d=h.data;var b=document.getElementById("banner");
+  var ph=d.placeholder_keys||[];var fill=d.city_fill_rate||{};
+  var msg="城市库 "+d.city_count+" 个；全国基线指标 "+d.national_indicators.length+" 项已核验到原文。";
+  if(ph.length){msg+=" 仍有 "+ph.length+" 项指标使用占位假设值（非统计数据）："+ph.join("、")+"。";}
+  b.textContent=msg;b.style.display="block";
+  window.__health=d;}).catch(function(e){console.error(e);});}
+function loadCities(q){api("/api/cities?q="+encodeURIComponent(q||"")+"&limit=80").then(function(r){
+  var sel=document.getElementById("citySel");sel.innerHTML="";
+  r.items.forEach(function(c){var o=el("option",null,c.name+" · "+c.province+(c.has_data?"":"（无实测指标）"));o.value=c.code;sel.appendChild(o);});
+  if(sel.options.length){sel.selectedIndex=0;showCity(sel.value);}
+  document.getElementById("cityInfo").textContent="共 "+r.total+" 个城市，显示前 "+r.items.length+" 个";
+});}
+function showCity(code){if(!code)return;api("/api/cities/"+code).then(function(r){
+  var rows=Object.keys(r.profile).map(function(k){var p=r.profile[k];return [p.label,p.value+p.unit,p.quality];});
+  var t=el("table");rows.forEach(function(x){var tr=el("tr");tr.appendChild(el("td",null,x[0]));
+    tr.appendChild(el("td","num",x[1]));var td=el("td","q-"+x[2],x[2]);tr.appendChild(td);t.appendChild(tr);});
+  var box=document.getElementById("cityInfo");box.innerHTML="";box.appendChild(t);
+});}
+function renderPersona(p){var box=document.getElementById("persona");box.innerHTML="";box.className="";
+  var b=p.bazi,m=p.mbti;
+  var head=el("div");head.appendChild(el("div",null,p.name+"（"+(p.sex==="male"?"男":"女")+"）· "+p.city.name));
+  head.appendChild(el("div","muted",p.family.desc||""));box.appendChild(head);
+  var t=el("table");t.style.marginTop="8px";
+  var hr=el("tr");["","年","月","日","时"].forEach(function(x){hr.appendChild(el("th",null,x));});t.appendChild(hr);
+  var pil=[b.year_pillar,b.month_pillar,b.day_pillar,b.hour_pillar];
+  var r1=el("tr");r1.appendChild(el("td","muted","干"));pil.forEach(function(x){r1.appendChild(el("td",null,x?x.gan:"未知"));});t.appendChild(r1);
+  var r2=el("tr");r2.appendChild(el("td","muted","支"));pil.forEach(function(x){r2.appendChild(el("td",null,x?x.zhi:"未知"));});t.appendChild(r2);
+  var r3=el("tr");r3.appendChild(el("td","muted","十神"));r3.appendChild(el("td",null,b.ten_gods.year||""));r3.appendChild(el("td",null,b.ten_gods.month||""));r3.appendChild(el("td",null,"日主"));r3.appendChild(el("td",null,b.ten_gods.hour||""));t.appendChild(r3);
+  box.appendChild(t);
+  box.appendChild(el("div","muted","日主 "+b.day_master+"（"+b.day_master_wuxing+"）· "+b.strength+" · 喜用 "+b.favorable.join("、")));
+  var wx=el("div");wx.style.marginTop="8px";
+  ["木","火","土","金","水"].forEach(function(w){var v=b.wuxing_power[w]||0;var row=el("div");row.style.marginBottom="4px";
+    row.appendChild(el("span","muted",w+" "+(v*100).toFixed(0)+"%"));var bar=el("div","bar");var i=el("i");i.style.width=(v*100)+"%";bar.appendChild(i);row.appendChild(bar);wx.appendChild(row);});
+  box.appendChild(wx);
+  var mt=el("div");mt.style.marginTop="8px";mt.appendChild(el("div",null,"MBTI "+m.type+"（"+m.name+"）· "+m.desc));
+  mt.appendChild(el("div","muted",Object.keys(m.scores).map(function(k){return k+" "+m.scores[k];}).join(" · ")));
+  var chips=el("div","chips");Object.keys(m.traits).forEach(function(k){chips.appendChild(el("span","chip",k+" "+m.traits[k]));});mt.appendChild(chips);
+  box.appendChild(mt);
+  var ab=el("div","chips");Object.keys(p.abilities).forEach(function(k){ab.appendChild(el("span","chip",k+" "+p.abilities[k]));});box.appendChild(ab);
+  box.appendChild(el("div","muted",p.disclaimer));
+  var q=document.getElementById("quality");q.innerHTML="";q.className="";var qt=el("table");
+  Object.keys(window.__cityProfile||{}).forEach(function(k){var x=window.__cityProfile[k];var tr=el("tr");
+    tr.appendChild(el("td",null,x.label));tr.appendChild(el("td","num",x.value+x.unit));tr.appendChild(el("td","q-"+x.quality,x.quality));qt.appendChild(tr);});
+  q.appendChild(qt);q.appendChild(el("div","muted","city=城市实测；province=省级；national=全国基线；assumption=占位假设（非统计数据）"));
+}
+function renderRecord(r){var d=el("div","yr");d.appendChild(el("div","age",r.age+" 岁 · "+r.year+" 年"));
+  r.events.forEach(function(e){var p=el("div","ev"+(e.sensitive?" sens":""),e.text);d.appendChild(p);
+    if(e.help)p.appendChild(el("div","help",e.help));});
+  var s=r.state;var chips=el("div","chips");
+  chips.appendChild(el("span","chip","健康 "+s.health));chips.appendChild(el("span","chip","幸福 "+s.happiness));
+  if(s.job)chips.appendChild(el("span","chip",s.job));chips.appendChild(el("span","chip","年收入 "+money(s.income)));
+  chips.appendChild(el("span","chip","储蓄 "+money(s.savings)));
+  if(r.fortune){chips.appendChild(el("span","chip","流年 "+r.fortune.liunian+" · 大运 "+r.fortune.dayun+" · 运势 "+(r.fortune.label||"")+" ("+r.fortune.score+")"));}
+  if(r.macro!==undefined){chips.appendChild(el("span","chip","城市景气 "+r.macro));}
+  if(s.married)chips.appendChild(el("span","chip","已婚"));if(s.children)chips.appendChild(el("span","chip","子女 "+s.children));
+  d.appendChild(chips);var tl=document.getElementById("timeline");tl.appendChild(d);tl.scrollTop=tl.scrollHeight;}
+function drawChart(){var c=document.getElementById("chart");var ctx=c.getContext("2d");
+  var w=c.width,h=c.height;ctx.clearRect(0,0,w,h);if(!life||!life.records.length)return;
+  var series=[{k:"health",c:"#2f6fde",max:100},{k:"happiness",c:"#1a7f37",max:100},{k:"income",c:"#b45309",max:0},{k:"savings",c:"#7a3fb8",max:0},{f:true,c:"#d6336c",max:1,min:-1}];
+  var recs=life.records;var maxAge=recs[recs.length-1].age||1;
+  series.forEach(function(s){var vals=recs.map(function(r){return s.f?(r.fortune?r.fortune.score:0):r.state[s.k];});
+    var mx=s.max||Math.max.apply(null,vals.map(Math.abs))||1;var mn=s.f?(s.min||0):0;
+    ctx.beginPath();ctx.strokeStyle=s.c;ctx.lineWidth=2;
+    vals.forEach(function(v,i){var x=10+(w-20)*(recs[i].age/maxAge);var y=h-10-(h-20)*((v-mn)/(mx-mn));if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
+    ctx.stroke();});
+  ctx.fillStyle="#5b6470";ctx.font="11px sans-serif";ctx.fillText("0 岁",8,h-2);ctx.fillText(maxAge+" 岁",w-46,h-2);}
+function showModal(d){document.getElementById("mTitle").textContent=d.title;
+  document.getElementById("mContext").textContent=d.context;var box=document.getElementById("mOptions");box.innerHTML="";
+  d.options.forEach(function(o){var b=el("button","opt");b.appendChild(el("b",null,o.label));b.appendChild(el("span",null,o.desc));
+    b.onclick=function(){hideModal();stepLife(o.key);};box.appendChild(b);});
+  document.getElementById("modal").style.display="flex";}
+function hideModal(){document.getElementById("modal").style.display="none";}
+function setStatus(t){document.getElementById("status").textContent=t;}
+function startLife(){var body={city_code:document.getElementById("citySel").value,
+  sex:document.getElementById("sex").value||null,birth:document.getElementById("birth").value||null,
+  name:document.getElementById("name").value||null,mode:document.getElementById("mode").value,
+  seed:document.getElementById("seed").value||null,chaos:Number(document.getElementById("chaos").value||1),
+  family:{income_pct:Number(document.getElementById("incomePct").value),
+    urban:document.getElementById("urban").value==="1",
+    parent_edu:Number(document.getElementById("parentEdu").value),
+    siblings:Number(document.getElementById("siblings").value)}};
+  post("/api/life/start",body).then(function(r){life={id:r.life_id,records:[],summary:null};
+    window.__cityProfile=r.city_profile;document.getElementById("timeline").innerHTML="";
+    document.getElementById("reportCard").style.display="none";
+    renderPersona(r.persona);setStatus("已出生 · "+r.persona.city.name);
+    ["btnStep","btnPlay","btnFast"].forEach(function(id){document.getElementById(id).disabled=false;});
+    drawChart();});}
+function stepLife(answer){if(!life)return;var body={steps:1};if(answer)body.answer=answer;
+  post("/api/life/"+life.id+"/step",body).then(function(r){
+    r.records.forEach(function(x){life.records.push(x);renderRecord(x);});
+    if(r.pending){showModal(r.pending);setStatus("等待你的选择");}
+    if(r.done){life.summary=r.summary;renderReport(r.summary);setStatus("一生结束 · 享年 "+r.summary.death_age+" 岁");
+      ["btnStep","btnPlay","btnFast"].forEach(function(id){document.getElementById(id).disabled=true;});}
+    drawChart();});}
+function autoRun(steps){if(!life)return;post("/api/life/"+life.id+"/step",{steps:steps||50,auto:true}).then(function(r){
+  r.records.forEach(function(x){life.records.push(x);renderRecord(x);});
+  if(r.done){life.summary=r.summary;renderReport(r.summary);setStatus("一生结束 · 享年 "+r.summary.death_age+" 岁");
+    playing=false;["btnStep","btnPlay","btnFast"].forEach(function(id){document.getElementById(id).disabled=true;});}
+  else if(r.pending){showModal(r.pending);}
+  drawChart();});}
+function renderReport(s){var box=document.getElementById("report");box.innerHTML="";
+  var t=el("table");var rows=[["姓名",s.name],["性别",s.sex==="male"?"男":"女"],["出生地",s.city.name+" "+s.city.province],
+    ["享年",s.death_age+" 岁（"+s.death_year+" 年）"],["学历",s.education],["婚姻",s.married?"已婚":"未婚"],
+    ["子女",s.children+" 人"],["峰值年收入",money(s.peak_income)],["终身收入",money(s.lifetime_income)],
+    ["最终储蓄",money(s.final_savings)],["城市人均可支配收入",money(s.city_income)],
+    ["城市预期寿命",s.city_life_exp+" 岁"],["MBTI",s.mbti.type]];
+  rows.forEach(function(x){var tr=el("tr");tr.appendChild(el("td","muted",x[0]));tr.appendChild(el("td","num",x[1]));t.appendChild(tr);});
+  box.appendChild(t);
+  if(s.decisions&&s.decisions.length){box.appendChild(el("div","muted","关键决策"));
+    s.decisions.forEach(function(d){box.appendChild(el("div","ev",d.age+" 岁："+d.text+(d.reason?"（"+d.reason+"）":"")));});}
+  if(s.exams&&s.exams.length){box.appendChild(el("div","muted","考试记录（按城市录取比例划线）"));
+    s.exams.forEach(function(x){box.appendChild(el("div","ev",x.exam+"："+x.score+" 分，录取线 "+x.threshold+" 分（录取率 "+(x.rate*100).toFixed(0)+"%）— "+(x.admitted?"录取":"未录取")));});}
+  if(s.fortune){var fc=s.fortune;box.appendChild(el("div","muted","流年大运起伏"));
+    var lc=fc.label_counts||{};
+    box.appendChild(el("div","ev","顺 "+(lc["顺"]||0)+" 年 / 偏顺 "+(lc["偏顺"]||0)+" 年 / 平 "+(lc["平"]||0)+" 年 / 偏逆 "+(lc["偏逆"]||0)+" 年 / 逆 "+(lc["逆"]||0)+" 年"));
+    var c=fc.comparison||{};
+    if(c.fortune_vs_income_growth!==undefined){box.appendChild(el("div","ev","运势与收入变化相关系数 "+c.fortune_vs_income_growth+"；与健康变化 "+c.fortune_vs_health_change+"；与幸福变化 "+c.fortune_vs_happiness_change));}
+    if(c.avg_income_growth_by_label){box.appendChild(el("div","ev","各运势年份的平均收入涨幅："+JSON.stringify(c.avg_income_growth_by_label)));}
+    box.appendChild(el("div","muted",fc.note));}
+  box.appendChild(el("div","muted",s.disclaimer));
+  document.getElementById("reportCard").style.display="block";}
+function exportLife(fmt){if(!life)return;window.open(API+"/api/life/"+life.id+"/export?format="+fmt,"_blank");}
+function genPrompt(){if(!life)return;var q="?name="+encodeURIComponent(document.getElementById("pName").value)+
+  "&price="+encodeURIComponent(document.getElementById("pPrice").value)+
+  "&category="+encodeURIComponent(document.getElementById("pCat").value)+
+  "&channel="+encodeURIComponent(document.getElementById("pChannel").value)+
+  "&selling_points="+encodeURIComponent(document.getElementById("pPoints").value);
+  api("/api/life/"+life.id+"/prompt"+q).then(function(r){var ta=document.getElementById("promptOut");
+    ta.style.display="block";ta.value=r.prompt;});}
+function runBatch(){var n=Number(document.getElementById("batchN").value||200);
+  var city=document.getElementById("batchCity").value.trim();var seed=document.getElementById("batchSeed").value;
+  var out=document.getElementById("batchOut");out.textContent="运行中…";
+  var body={n:n};if(city){var sel=document.getElementById("citySel");var code=city;
+    for(var i=0;i<sel.options.length;i++){if(sel.options[i].textContent.indexOf(city)>=0){code=sel.options[i].value;break;}}body.city_code=code;}
+  if(seed)body.seed=Number(seed);body.chaos=Number(document.getElementById("batchChaos").value||1);
+  post("/api/batch",body).then(function(s){out.innerHTML="";var t=el("table");
+    var rows=[["样本量",s.n],["平均寿命",s.death_age.mean+" 岁"],["中位寿命",s.death_age.median+" 岁"],
+      ["P10 / P90",s.death_age.p10+" / "+s.death_age.p90+" 岁"],["已婚率",(s.married_rate*100).toFixed(1)+"%"],
+      ["平均子女",s.mean_children],["收入中位数",money(s.peak_income.median)]];
+    rows.forEach(function(x){var tr=el("tr");tr.appendChild(el("td","muted",x[0]));tr.appendChild(el("td","num",x[1]));t.appendChild(tr);});
+    out.appendChild(t);out.appendChild(el("div","muted","学历分布："+JSON.stringify(s.education_distribution)));
+    out.appendChild(el("div","muted","MBTI 分布："+JSON.stringify(s.mbti_distribution)));
+    out.appendChild(el("div","muted","批次号 "+s.batch_id+"，已写入数据库"));});}
+document.getElementById("cityQ").addEventListener("input",function(e){loadCities(e.target.value);});
+document.getElementById("citySel").addEventListener("change",function(e){showCity(e.target.value);});
+document.getElementById("incomePct").addEventListener("input",function(e){document.getElementById("pctVal").textContent=e.target.value;});
+document.getElementById("btnStart").addEventListener("click",startLife);
+document.getElementById("btnReset").addEventListener("click",function(){location.reload();});
+document.getElementById("btnStep").addEventListener("click",function(){stepLife();});
+document.getElementById("btnPlay").addEventListener("click",function(){playing=!playing;
+  document.getElementById("btnPlay").textContent=playing?"暂停":"播放";
+  if(playing){timer=setInterval(function(){if(!playing||!life)return;stepLife();},900);}else{clearInterval(timer);}});
+document.getElementById("btnFast").addEventListener("click",function(){autoRun(200);});
+document.getElementById("btnExportJson").addEventListener("click",function(){exportLife("json");});
+document.getElementById("btnExportCsv").addEventListener("click",function(){exportLife("csv");});
+document.getElementById("btnPrompt").addEventListener("click",genPrompt);
+document.getElementById("btnBatch").addEventListener("click",runBatch);
+loadHealth();loadCities("");
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+data/lifebase.db
+data/_smoke.db
+*.db-journal
+.venv/
+gh_*.json
