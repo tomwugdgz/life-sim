@@ -69,6 +69,21 @@ class TestEnding(unittest.TestCase):
         for a, b in zip(ages, ages[1:]):
             self.assertGreaterEqual(b - a, 10)
 
+    def test_quote_in_ending(self):
+        q = self.summary["ending"]["quote"]
+        self.assertTrue(q["text"] and q["author"] and q["source"])
+        self.assertIn(q["text"], ending_text(self.summary))
+
+    def test_quote_pool(self):
+        from life_sim.quotes import QUOTES, pick_quote
+        self.assertGreaterEqual(len(QUOTES), 100)
+        self.assertEqual(len({x["t"] for x in QUOTES}), len(QUOTES))
+        for x in QUOTES:
+            self.assertTrue(x["t"] and x["a"] and x["s"] and x["tags"])
+        for tag in ("short", "long", "family", "alone", "work", "learn", "fate", "general"):
+            self.assertTrue(any(tag in x["tags"] for x in QUOTES), tag)
+        self.assertEqual(pick_quote("seed-1", ["short"]), pick_quote("seed-1", ["short"]))
+
     def test_focus_changes_state(self):
         person, _ = create_person(self.lib, seed=5)
         life = Life(person, self.lib, RulePolicy(), seed=5)

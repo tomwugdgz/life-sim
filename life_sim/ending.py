@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
+from .quotes import pick_quote
+
 # 事件键 -> 节点标签
 MILESTONE_KEYS = {
     "primary": "上学",
@@ -98,6 +100,26 @@ def _closing(numbers: dict, age: int) -> str:
         age, numbers["decisions"], numbers["events"], numbers["job_changes"], numbers["moves"])
 
 
+def _quote_tags(p, numbers: dict) -> List[str]:
+    """按一生的事实挑标签，用来选寄语。"""
+    tags = ["general"]
+    if p.age < 45:
+        tags.append("short")
+    if p.age >= 75:
+        tags.append("long")
+    if p.children_count() > 0:
+        tags.append("family")
+    if p.partner is None and not p.married:
+        tags.append("alone")
+    if p.job is not None or p.job_history:
+        tags.append("work")
+    if p.education >= 4:
+        tags.append("learn")
+    if numbers.get("hard_years", 0) > numbers.get("good_years", 0):
+        tags.append("fate")
+    return tags
+
+
 def build_ending(life) -> dict:
     """生成终结画面数据。life 为已跑完的 Life 对象。"""
     p = life.person
@@ -149,8 +171,12 @@ def build_ending(life) -> dict:
         "peak_health": _peak(recs, "health"),
     }
 
+    q = pick_quote("%s|%d" % (p.pid, birth_year), _quote_tags(p, numbers))
+    quote = {"text": q["t"], "author": q["a"], "source": q["s"]}
+
     focus_log = getattr(life, "focus_log", []) or []
     return {
+        "quote": quote,
         "title": "%s（%d–%d）" % (p.name, birth_year, birth_year + p.age),
         "subtitle": "%s · %s · MBTI %s" % (
             (p.city or {}).get("name", "未知城市"),
@@ -207,6 +233,11 @@ def ending_text(summary: dict) -> str:
         "峰值年收入：%s　终身收入：%s　最终储蓄：%s" % (
             _money(summary.get("peak_income")), _money(summary.get("lifetime_income")),
             _money(summary.get("final_savings"))),
+        "",
+        "寄语：「%s」—— %s %s" % (
+            (e.get("quote") or {}).get("text", ""),
+            (e.get("quote") or {}).get("author", ""),
+            (e.get("quote") or {}).get("source", "")),
         "",
         e.get("epitaph", ""),
         "",

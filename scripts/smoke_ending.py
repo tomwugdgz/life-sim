@@ -44,6 +44,8 @@ def main():
     summary = r["summary"]
     ending = summary["ending"]
     print("一生结束：%s，享年 %d 岁" % (ending["title"], summary["death_age"]))
+    print("寄语：「%s」—— %s %s" % (ending["quote"]["text"], ending["quote"]["author"],
+                              ending["quote"]["source"]))
     print("墓志铭：%s" % ending["epitaph"])
     print("节点 %d 条，重心 %d 次" % (len(ending["milestones"]), focus_seen))
     text = get("/api/life/%s/ending.txt" % life_id, raw=True)

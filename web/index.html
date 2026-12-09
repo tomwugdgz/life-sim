@@ -49,7 +49,9 @@ canvas{width:100%;height:180px}
 #ending .ebox{background:#fbfaf7;border-radius:12px;padding:26px 28px;width:min(860px,94vw);max-height:92vh;overflow:auto}
 #ending h2{font-size:22px;margin:0 0 4px;letter-spacing:.5px}
 #ending .esub{color:var(--sub);font-size:13px}
-#ending .eepi{font-size:19px;line-height:1.7;margin:18px 0;padding:14px 16px;border-left:3px solid var(--accent);background:#fff;border-radius:0 8px 8px 0}
+#ending .equote{font-size:20px;line-height:1.75;margin:18px 0 6px;padding:14px 16px;border-left:3px solid var(--accent);background:#fff;border-radius:0 8px 8px 0}
+#ending .equote-by{text-align:right;color:var(--sub);font-size:13px;margin-bottom:14px}
+#ending .eepi{font-size:14px;line-height:1.7;margin:10px 0;padding:10px 14px;border-left:3px solid #d7dbe0;background:#fff;border-radius:0 8px 8px 0;color:#3d444d}
 #ending .ecards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
 #ending .ecard{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 #ending .ecard .k{font-size:12px;color:var(--sub)}
@@ -180,6 +182,8 @@ canvas{width:100%;height:180px}
 <div id="ending"><div class="ebox">
 <h2 id="eTitle"></h2>
 <div class="esub" id="eSub"></div>
+<div class="equote" id="eQuote"></div>
+<div class="equote-by" id="eQuoteBy"></div>
 <div class="eepi" id="eEpi"></div>
 <div class="ecards" id="eCards"></div>
 <canvas id="eChart" width="860" height="200"></canvas>
@@ -288,23 +292,25 @@ function startLife(){var body={city_code:document.getElementById("citySel").valu
     urban:document.getElementById("urban").value==="1",
     parent_edu:Number(document.getElementById("parentEdu").value),
     siblings:Number(document.getElementById("siblings").value)}};
-  post("/api/life/start",body).then(function(r){life={id:r.life_id,records:[],summary:null};
+  post("/api/life/start",body).then(function(r){life={id:r.life_id,records:[],summary:null,done:false};stopPlay();
     window.__cityProfile=r.city_profile;document.getElementById("timeline").innerHTML="";
     document.getElementById("reportCard").style.display="none";
     renderPersona(r.persona);setStatus("已出生 · "+r.persona.city.name);
     ["btnStep","btnPlay","btnFast"].forEach(function(id){document.getElementById(id).disabled=false;});
     drawChart();});}
-function stepLife(answer){if(!life)return;var body={steps:1};if(answer)body.answer=answer;
+function stopPlay(){playing=false;if(timer){clearInterval(timer);timer=null;}
+  var b=document.getElementById("btnPlay");if(b)b.textContent="播放";}
+function stepLife(answer){if(!life||life.done)return;var body={steps:1};if(answer)body.answer=answer;
   post("/api/life/"+life.id+"/step",body).then(function(r){
     r.records.forEach(function(x){life.records.push(x);renderRecord(x);});
     if(r.pending){showModal(r.pending);setStatus("等待你的选择");}
-    if(r.done){life.summary=r.summary;renderReport(r.summary);setStatus("一生结束 · 享年 "+r.summary.death_age+" 岁");
+    if(r.done){life.done=true;life.summary=r.summary;stopPlay();renderReport(r.summary);setStatus("一生结束 · 享年 "+r.summary.death_age+" 岁");
       ["btnStep","btnPlay","btnFast"].forEach(function(id){document.getElementById(id).disabled=true;});}
     drawChart();});}
-function autoRun(steps){if(!life)return;post("/api/life/"+life.id+"/step",{steps:steps||50,auto:true}).then(function(r){
+function autoRun(steps){if(!life||life.done)return;post("/api/life/"+life.id+"/step",{steps:steps||50,auto:true}).then(function(r){
   r.records.forEach(function(x){life.records.push(x);renderRecord(x);});
-  if(r.done){life.summary=r.summary;renderReport(r.summary);setStatus("一生结束 · 享年 "+r.summary.death_age+" 岁");
-    playing=false;["btnStep","btnPlay","btnFast"].forEach(function(id){document.getElementById(id).disabled=true;});}
+  if(r.done){life.done=true;life.summary=r.summary;stopPlay();renderReport(r.summary);setStatus("一生结束 · 享年 "+r.summary.death_age+" 岁");
+    ["btnStep","btnPlay","btnFast"].forEach(function(id){document.getElementById(id).disabled=true;});}
   else if(r.pending){showModal(r.pending);}
   drawChart();});}
 function renderReport(s){var box=document.getElementById("report");box.innerHTML="";
@@ -334,7 +340,10 @@ function renderReport(s){var box=document.getElementById("report");box.innerHTML
 function showEnding(s){var e=s&&s.ending;if(!e)return;
   document.getElementById("eTitle").textContent=e.title;
   document.getElementById("eSub").textContent=e.subtitle;
-  document.getElementById("eEpi").textContent=e.epitaph;
+  var q=e.quote||{};
+  document.getElementById("eQuote").textContent=q.text?"「"+q.text+"」":"";
+  document.getElementById("eQuoteBy").textContent=q.text?("—— "+q.author+" "+q.source):"";
+  document.getElementById("eEpi").textContent="一句话总结："+(e.epitaph||"");
   var c=document.getElementById("eCards");c.innerHTML="";
   e.cards.forEach(function(x){var d=el("div","ecard");d.appendChild(el("div","k",x.label));d.appendChild(el("div","v",x.value));c.appendChild(d);});
   var m=document.getElementById("eMiles");m.innerHTML="";
@@ -404,6 +413,7 @@ document.getElementById("btnMail").addEventListener("click",mailLife);
 document.getElementById("btnCopyLife").addEventListener("click",copyLife);
 document.getElementById("btnDownTxt").addEventListener("click",downLifeTxt);
 document.getElementById("btnCloseEnding").addEventListener("click",closeEnding);
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeEnding();});
 document.getElementById("btnExportCsv").addEventListener("click",function(){exportLife("csv");});
 document.getElementById("btnPrompt").addEventListener("click",genPrompt);
 function runResearch(){var n=Number(document.getElementById("rN").value||50);

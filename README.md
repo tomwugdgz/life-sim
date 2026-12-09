@@ -90,7 +90,7 @@ flowchart LR
 
 ```bash
 python scripts/build_cities.py          # 生成 data/cities.csv（336 城）
-python -m unittest discover -s tests    # 48 项测试
+python -m unittest discover -s tests    # 50 项测试
 python -m life_sim.server --port 8765   # 浏览器打开 http://127.0.0.1:8765/
 ```
 
@@ -145,6 +145,18 @@ python scripts/smoke_ending.py                                  # 终结画面�
 | 体验优先 | 幸福 +0.5，储蓄 -3% 收入 |
 | 平衡生活 | 健康 +0.3，幸福 +0.3 |
 
+## 人生寄语金句
+
+一生结束时，终结画面给一句寄语。库在 `life_sim/quotes.py`，共 147 条，来源分三类：中国古典、中国近现代、外国哲学与文学。
+
+| 机制 | 说明 |
+|---|---|
+| 挑选方式 | 按一生事实打标签：早逝、长寿、有子女、独行、事业、求学、逆境；同标签池内按人物 id 哈希取一句，同一条人生永远是同一句 |
+| 展示 | 正文加书名号，下一行是「—— 作者 出处」 |
+| 邮件正文 | 寄语带作者与出处一起写入 `ending.txt` |
+| 出处核验 | 147 条逐条查证过作者与出处；核验中改正了 5 处（《古诗十九首》篇名、《道德经》章次、罗曼·罗兰与泰戈尔的通行译文、博尔赫斯诗题、塞内卡与斯宾诺莎的表述），其余全部通过 |
+| 译文 | 外国作品为中文译文，不同译本措辞有差异；条目采用可查证的通行译法 |
+
 ## 输出资产
 
 | 资产 | 内容 |
@@ -156,7 +168,7 @@ python scripts/smoke_ending.py                                  # 终结画面�
 | 运势曲线 | 流年、大运、运势分与标签（顺 / 偏顺 / 平 / 偏逆 / 逆），以及与收入、健康、幸福变化的相关系数 |
 | 群体统计 | 寿命分位、学历分布、已婚率、平均子女、收入分位、MBTI 分布、城市分布 |
 | 调研提示词 | 角色设定 + 6 个调研问题 + 一行 JSON 汇总（认知、意愿 1–5、首要因素、偏好渠道） |
-| 人生终结画面 | 姓名与生卒、墓志铭、7 张数字卡、人生曲线、关键节点、回味语；敏感事件不进入画面 |
+| 人生终结画面 | 姓名与生卒、寄语金句（带作者与出处）、一句话总结、7 张数字卡、人生曲线、关键节点、回味语；敏感事件不进入画面 |
 | 导出 | JSON（含全部字段）与 CSV（逐年一行）；终结画面另有纯文本版 `/api/life/{id}/ending.txt` |
 
 ## 接口
@@ -252,7 +264,9 @@ python -m life_sim.research --n 50 --cities 北京市,上海市 --names 张三,�
 
 ## 验证
 
-- **单元测试**：48 项，覆盖八字、死亡校准、考试录取、三年选择、十年重心、随机性、收入非单调、学历标签、批量调研导出、终结画面。
+- **单元测试**：50 项，覆盖八字、死亡校准、考试录取、三年选择、十年重心、随机性、收入非单调、学历标签、批量调研导出、终结画面、寄语金句。
+- **寄语金句核验**：147 条逐条查证出处，查证后改正 5 处，未通过核验的条目不保留。
+- **终结画面关闭修复**：播放到结束后点「关闭」不再被自动弹回（计时器在人生结束时已清空；另加 Esc 键关闭）。
 - **终结画面实测**：手动模式跑完一生，终结画面渲染正常；`ending.txt` 返回 200，正文 591 字，邮件链接拼接后 3824 字符。
 - **八字外部核验**：2000-01-01 12:00 排盘为 己卯 丙子 戊午 戊午，与万年历一致。2024 年立春 2 月 4 日 16:27，与新华社报道误差小于 20 分钟。
 - **录取率群体核验**（4 城 × 250 人）：中考实际录取率与城市比例偏差 0.4–2.0 个百分点。高考偏差在 ±7.3 个百分点内，四城平均 +0.9 个百分点，无系统偏差。
@@ -300,7 +314,7 @@ set LLM_MODEL=gpt-4o-mini
 
 ```
 life_sim/   bazi.py mbti.py persona.py cities.py events.py choices.py exams.py
-            fortune.py macro.py engine.py ending.py batch.py research.py store.py server.py cli.py
+            fortune.py macro.py engine.py ending.py quotes.py batch.py research.py store.py server.py cli.py
 data/       raw/（原始核验数据，每行带来源 URL） cities.csv（主表） lifebase.db（运行后生成）
 scripts/    build_cities.py demo_run.py verify_population.py smoke_api.py smoke_ending.py
 web/        index.html（单页前端）
